@@ -1040,7 +1040,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1056';
+const BUILD = '20261114-1057';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -1542,12 +1542,12 @@ function generateReflectionAI() {
 
 // 错题AI分析
 function generateErrorAI() {
-  const q = document.getElementById('erQuestion').value.trim();
+  const q = errPlain(errEdValue('erQuestion')).trim();
   const a = document.getElementById('erAnswer').value.trim();
   if (!q || !a) { toast('请先填写题目和正确答案'); return; }
   askAI('我是高中英语老师，这是学生的一道错题：\n题目：' + q + '\n正确答案：' + a + '\n\n请帮我分析：1.学生最可能的错误原因是什么 2.涉及哪个知识点 3.教学上应该怎么讲才能让学生真正理解。简洁实用。',
   (res) => {
-    document.getElementById('erReason').value = res;
+    document.getElementById('erReason').innerHTML = errTextToHtml(res);
     const kpMatch = res.match(/知识点[：:]\s*([^\n。]+)/);
     if (kpMatch) document.getElementById('erKp').value = kpMatch[1].trim();
     toast('AI分析已生成');
@@ -2275,7 +2275,7 @@ function renderHome() {
         ` : recentErrors.map(e => `
           <div class="todo-item">
             <div class="todo-content">
-              <div class="todo-title">${e.question.slice(0, 40)}${e.question.length > 40 ? '...' : ''}</div>
+              <div class="todo-title">${escapeHtml(errPlain(e.question).slice(0, 40))}${errPlain(e.question).length > 40 ? '...' : ''}</div>
               <div class="todo-meta">
                 <span>${e.studentName}</span>
                 <span class="tag red">${e.errorType || '语法错误'}</span>
@@ -4068,9 +4068,9 @@ function renderErrors() {
   if (window.errSearch && window.errSearch.trim()) {
     const kw = window.errSearch.trim().toLowerCase();
     filtered = filtered.filter(e =>
-      (e.question || '').toLowerCase().includes(kw) ||
-      (e.answer || '').toLowerCase().includes(kw) ||
-      (e.reason || '').toLowerCase().includes(kw) ||
+      errPlain(e.question).toLowerCase().includes(kw) ||
+      errPlain(e.answer).toLowerCase().includes(kw) ||
+      errPlain(e.reason).toLowerCase().includes(kw) ||
       (e.errorType || '').toLowerCase().includes(kw) ||
       (e.kpTag || '').toLowerCase().includes(kw)
     );
@@ -4108,7 +4108,7 @@ function renderErrors() {
 }
 
 function errorCardHTML(e) {
-  var preview = (e.question || '').replace(/[_\n]/g, ' ').slice(0, 60);
+  var preview = errPlain(e.question || '').replace(/[_\n§]/g, ' ').slice(0, 60);
   return `
     <div class="error-card" data-type="${e.errorType}">
       <div class="error-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
@@ -4126,16 +4126,16 @@ function errorCardHTML(e) {
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
           <div style="max-height:300px;overflow-y:auto;padding:10px;background:#f8fafc;border-radius:8px">
             <div class="label" style="margin-bottom:6px">📄 题目</div>
-            ${fmtErrText(formatMarkdown(e.question || ''))}
+            ${errRender(e.question)}
           </div>
           <div style="max-height:300px;overflow-y:auto;padding:10px;background:#f8fafc;border-radius:8px">
             <div class="label" style="margin-bottom:6px">📋 选项</div>
-            ${e.options ? formatMarkdown(e.options) : '<span style="color:#999;font-size:13px">—</span>'}
+            ${e.options ? errRender(e.options) : '<span style="color:#999;font-size:13px">—</span>'}
           </div>
           <div style="max-height:300px;overflow-y:auto;padding:10px;background:#f0fdf4;border-radius:8px">
             <div class="label" style="margin-bottom:6px;color:#16a34a">✅ 答案与解析</div>
-            <div style="font-weight:700;color:#166534;margin-bottom:8px">${formatMarkdown(e.answer || '')}</div>
-            ${formatMarkdown(e.reason || '—')}
+            <div style="font-weight:700;color:#166534;margin-bottom:8px">${errRender(e.answer || '')}</div>
+            ${errRender(e.reason || '—')}
           </div>
         </div>
         <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -4151,21 +4151,36 @@ function errorCardHTML(e) {
 }
 
 // 根据答案自动在题目中标空
-// 给选中的文字加下划线（保留原文字）
+// 给选中的文字加上 §…§ 标记（显示为横线填空）
 function blankSelection() {
-  var ta = document.getElementById('erQuestion');
-  var start = ta.selectionStart;
-  var end = ta.selectionEnd;
-  var selected = ta.value.substring(start, end);
-  if (!selected) { alert('请先用鼠标选中要加横线的文字'); return; }
-  ta.value = ta.value.substring(0, start) + '§' + selected + '§' + ta.value.substring(end);
-  ta.focus();
-  ta.selectionStart = ta.selectionEnd = start + selected.length + 2;
+  var ed = document.getElementById('erQuestion');
+  if (!ed) return;
+  ed.focus();
+  var sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !sel.getRangeAt(0).toString()) {
+    alert('请先用鼠标选中要加横线的文字'); return;
+  }
+  var r = sel.getRangeAt(0);
+  if (!ed.contains(r.commonAncestorContainer) || r.collapsed) {
+    alert('请先在"题目原文"框里选中要加横线的文字'); return;
+  }
+  var selected = r.toString();
+  var endRange = r.cloneRange(); endRange.collapse(false);
+  var endNode = document.createTextNode('§');
+  endRange.insertNode(endNode);
+  var startRange = r.cloneRange(); startRange.collapse(true);
+  var startNode = document.createTextNode('§');
+  startRange.insertNode(startNode);
+  var nr = document.createRange();
+  nr.setStart(startNode, 0);
+  nr.setEnd(endNode, endNode.length);
+  sel.removeAllRanges(); sel.addRange(nr);
   toast('已加横线：' + selected);
 }
 
 function autoBlankQuestion() {
-  var q = document.getElementById('erQuestion').value;
+  var ed = document.getElementById('erQuestion');
+  var q = errPlain(errEdValue('erQuestion'));
   var a = document.getElementById('erAnswer').value.trim();
   if (!q) { alert('请先粘贴题目内容'); return; }
   if (!a) { alert('请先填写正确答案'); return; }
@@ -4180,7 +4195,7 @@ function autoBlankQuestion() {
     if (!c) continue;
     var re = new RegExp(c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     if (re.test(q)) {
-      document.getElementById('erQuestion').value = q.replace(re, '______');
+      ed.innerHTML = errTextToHtml(q.replace(re, '______'));
       toast('已标空：' + c + ' → ______');
       return;
     }
@@ -4203,16 +4218,24 @@ function openErrorModal(editId) {
       </div>
     </div>
 
+    <div id="errFmtBar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 10px">
+      <span style="font-size:12px;color:#166534;font-weight:600">格式（先选中文字）：</span>
+      <button type="button" onmousedown="event.preventDefault()" onclick="errFmt('bold')" title="加粗选中文字" style="padding:4px 12px;border:1px solid #bbf7d0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:800;color:#166534">B 加粗</button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="errFmt('underline')" title="给选中文字加下划线" style="padding:4px 12px;border:1px solid #bbf7d0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;text-decoration:underline;color:#166534">U 下划线</button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="errFmt('red')" title="把选中文字标成红色" style="padding:4px 12px;border:1px solid #fecaca;background:#fee2e2;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#dc2626">红 红字</button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="errFmt('clear')" title="清除选中文字的格式" style="padding:4px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;color:#475569">🧹 清格式</button>
+      <span style="font-size:11px;color:#16a34a">题目 / 选项 / 解析三个框都可用</span>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
       <div class="field" style="margin:0;display:flex;flex-direction:column">
         <label>题目原文<span class="req">*</span>
           <button onclick="blankSelection()" style="font-size:11px;color:#16a34a;float:right;cursor:pointer;background:none;border:1px solid #bbf7d0;border-radius:6px;padding:2px 8px">✂️ 选中设横线</button>
         </label>
-        <textarea class="ta" id="erQuestion" placeholder="粘贴文章或题干..." style="flex:1;min-height:280px;overflow-y:auto">${e ? e.question : ''}</textarea>
+        <div class="ta err-rich" id="erQuestion" contenteditable="true" onfocus="window._errLastEd='erQuestion'" style="flex:1;min-height:280px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;outline:none;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;line-height:1.8">${e ? errTextToHtml(e.question) : ''}</div>
       </div>
       <div class="field" style="margin:0;display:flex;flex-direction:column">
         <label>选项 / 题支</label>
-        <textarea class="ta" id="erOptions" placeholder="A. ...&#10;B. ...&#10;C. ...&#10;D. ...&#10;E. ..." style="flex:1;min-height:280px;overflow-y:auto">${e ? (e.options || '') : ''}</textarea>
+        <div class="ta err-rich" id="erOptions" contenteditable="true" onfocus="window._errLastEd='erOptions'" style="flex:1;min-height:280px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;outline:none;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;line-height:1.8">${e ? errTextToHtml(e.options || '') : ''}</div>
       </div>
       <div class="field" style="margin:0;display:flex;flex-direction:column">
         <label>答案 & 解析（校对区）</label>
@@ -4220,7 +4243,7 @@ function openErrorModal(editId) {
           <input class="inp" id="erAnswer" placeholder="答案（B/词）" value="${e ? (e.answer || '') : ''}" style="flex:1">
           <button onclick="autoBlankQuestion()" style="white-space:nowrap;padding:4px 8px;border:1px dashed #16a34a;border-radius:6px;background:#f0fdf4;color:#16a34a;cursor:pointer;font-size:11px">✨标空</button>
         </div>
-        <textarea class="ta" id="erReason" placeholder="解析：为什么选这个？学生易错点？..." style="flex:1;min-height:240px;overflow-y:auto">${e ? (e.reason || '') : ''}</textarea>
+        <div class="ta err-rich" id="erReason" contenteditable="true" onfocus="window._errLastEd='erReason'" style="flex:1;min-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;outline:none;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;line-height:1.8">${e ? errTextToHtml(e.reason || '') : ''}</div>
       </div>
     </div>
 
@@ -4239,7 +4262,7 @@ function openErrorModal(editId) {
   `;
   
   openModal(e ? '编辑错题' : '录入新错题', bodyHTML, () => {
-    const question = document.getElementById('erQuestion').value.trim();
+    const question = errEdValue('erQuestion').trim();
     const answer = document.getElementById('erAnswer').value.trim();
 
     if (!question) { toast('请输入题目内容'); return; }
@@ -4251,9 +4274,9 @@ function openErrorModal(editId) {
       date: document.getElementById('erDate').value,
       errorType: document.getElementById('erType').value.trim(),
       question,
-      options: document.getElementById('erOptions').value.trim(),
+      options: errEdValue('erOptions').trim(),
       answer,
-      reason: document.getElementById('erReason').value.trim(),
+      reason: errEdValue('erReason').trim(),
       kpTag: document.getElementById('erKp').value.trim()
     };
     
@@ -4293,10 +4316,10 @@ async function generateSimilarFromError(errorId) {
     '你是资深高中英语高考命题专家。下面是一道学生做错的错题（母题），请你围绕【完全相同的考点、相似的考法】全新命制一道巩固练习题，供学生课后追踪练习使用。',
     '',
     '【母题考点】' + kp,
-    '【母题题干】' + (src.question || ''),
-    (src.options ? '【母题选项】\n' + src.options : ''),
-    '【母题正确答案】' + (src.answer || ''),
-    (src.reason ? '【母题解析】' + src.reason : ''),
+    '【母题题干】' + errPlain(src.question || ''),
+    (src.options ? '【母题选项】\n' + errPlain(src.options) : ''),
+    '【母题正确答案】' + errPlain(src.answer || ''),
+    (src.reason ? '【母题解析】' + errPlain(src.reason) : ''),
     '',
     '命题要求：',
     '1. 考点与母题严格一致，但句子语境、词汇、情境必须全新创作，严禁照搬母题原句。',
@@ -4398,7 +4421,7 @@ function openGeneratedTrackModal(src, rawText) {
     db.trackPractice.push({
       id: uid(),
       sourceErrorId: src.id,
-      sourcePreview: (src.question || '').replace(/\s+/g, ' ').slice(0, 50),
+      sourcePreview: errPlain(src.question || '').replace(/\s+/g, ' ').slice(0, 50),
       sourceDate: src.date || '',
       date: todayStr(),
       kpTag: document.getElementById('gtKp').value.trim(),
@@ -4829,8 +4852,8 @@ function renderErrTestList() {
   const kw = (window.errTestSearch || '').trim().toLowerCase();
   if (kw) {
     filtered = filtered.filter(x =>
-      (x.e.question||'').toLowerCase().includes(kw) ||
-      (x.e.answer||'').toLowerCase().includes(kw) ||
+      errPlain(x.e.question).toLowerCase().includes(kw) ||
+      errPlain(x.e.answer).toLowerCase().includes(kw) ||
       (x.e.errorType||'').toLowerCase().includes(kw) ||
       (x.e.kpTag||'').toLowerCase().includes(kw)
     );
@@ -4850,7 +4873,7 @@ function renderErrTestList() {
           '<input type="checkbox" checked data-idx="' + x.idx + '">' +
           '<span style="font-size:13px;font-weight:600;color:#166534">' + escapeHtml(e.studentName) + '</span>' +
           '<span style="font-size:11px;color:#dc2626">' + escapeHtml(e.errorType || '') + '</span>' +
-          '<span style="font-size:13px;color:#16a34a;margin-left:auto;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml((e.question || '').slice(0, 50)) + '</span>' +
+          '<span style="font-size:13px;color:#16a34a;margin-left:auto;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(errPlain(e.question).slice(0, 50)) + '</span>' +
           '</div>';
       }).join('');
 
@@ -4884,19 +4907,108 @@ function startErrorTest() {
   showErrCard();
 }
 
+// ===== 错题富文本（加粗/下划线/红字）=====
+function errLooksHtml(t) {
+  return /<(b|strong|u|i|em|span|font|div|p|br)\b/i.test(t || '');
+}
+
+// 纯文本 → 可编辑 HTML（换行变 <br>）
+function errTextToHtml(t) {
+  if (!t) return '';
+  if (errLooksHtml(t)) return t;
+  return escapeHtml(t).replace(/\n/g, '<br>');
+}
+
+// 编辑区 HTML → 安全 HTML（只留加粗/斜体/下划线/红色/换行）
+function errRichClean(html) {
+  if (!html) return '';
+  var d = document.createElement('div');
+  d.innerHTML = String(html).replace(/<script[\s\S]*?<\/script>/gi, '');
+  // execCommand('foreColor') 会生成 <font color>，先转成带 color 的 span
+  Array.prototype.slice.call(d.querySelectorAll('font')).forEach(function(f){
+    var sp = document.createElement('span');
+    var c = f.getAttribute('color') || f.style.color;
+    if (c) sp.style.color = c;
+    while (f.firstChild) sp.appendChild(f.firstChild);
+    if (f.parentNode) f.parentNode.replaceChild(sp, f);
+  });
+  var allowed = { B: 1, STRONG: 1, U: 1, I: 1, EM: 1, SPAN: 1, DIV: 1, P: 1, BR: 1 };
+  var nodes = Array.prototype.slice.call(d.querySelectorAll('*'));
+  nodes.forEach(function(el){
+    if (!allowed[el.tagName]) {
+      while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+      if (el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    var color = el.style.color || (el.getAttribute('color') || '');
+    var deco = el.style.textDecoration || '';
+    var fw = el.style.fontWeight || '';
+    Array.prototype.slice.call(el.attributes).forEach(function(a){ el.removeAttribute(a.name); });
+    if (color) el.style.color = color;
+    if (deco) el.style.textDecoration = deco;
+    if (fw) el.style.fontWeight = fw;
+  });
+  return d.innerHTML;
+}
+
+// HTML → 纯文本（给搜索/预览/AI 用）
+function errPlain(t) {
+  if (!t) return '';
+  if (!errLooksHtml(t)) return t;
+  var d = document.createElement('div');
+  d.innerHTML = errRichClean(t).replace(/<br\s*\/?>/gi, '\n');
+  return (d.innerText || d.textContent || '').replace(/\u00a0/g, ' ');
+}
+
+// 读取编辑区内容：有格式就存 HTML，纯文字仍存纯文本（兼容旧数据/AI）
+function errEdValue(id) {
+  var el = document.getElementById(id);
+  if (!el) return '';
+  var html = el.innerHTML || '';
+  if (!/<(b|strong|u|i|em|span|font)\b/i.test(html)) {
+    return errPlain(html.replace(/<br\s*\/?>/gi, '\n'));
+  }
+  return errRichClean(html).trim();
+}
+
+// 卡片/测试展示：兼容纯文本与富文本
+function errRender(t) {
+  if (!t) return '';
+  if (!errLooksHtml(t)) return fmtErrText(formatMarkdown(t));
+  return fmtErrText(errRichClean(t.replace(/\n/g, '<br>')));
+}
+
+// 格式按钮：作用于最后聚焦的编辑区
+function errFmt(cmd) {
+  var id = window._errLastEd || 'erQuestion';
+  var ed = document.getElementById(id);
+  if (!ed) { toast('请先点一下要编辑的文本框'); return; }
+  ed.focus();
+  var sel = window.getSelection();
+  if (cmd === 'red') document.execCommand('foreColor', false, '#dc2626');
+  else if (cmd === 'bold') document.execCommand('bold');
+  else if (cmd === 'underline') document.execCommand('underline');
+  else if (cmd === 'clear') document.execCommand('removeFormat');
+  if (sel && sel.isCollapsed) toast('已作用于后面输入的文字（想改已有文字请先选中）');
+}
+
 function fmtErrText(t) {
   if (!t) return '';
-  // § N § → 下划线填空空
-  return t.replace(/§\s*(\d+)\s*§/g, '<span style="display:inline-block;min-width:48px;border-bottom:2px solid #16a34a;text-align:center;color:#16a34a;font-weight:600;margin:0 2px">&nbsp;</span>');
+  // § N § → 空白下划线（挖空）
+  var out = t.replace(/§\s*(\d+)\s*§/g, '<span style="display:inline-block;min-width:48px;border-bottom:2px solid #16a34a;text-align:center;color:#16a34a;font-weight:600;margin:0 2px">&nbsp;</span>');
+  // § 文字 § → 保留文字并加下划线
+  return out.replace(/§\s*([^§\d][^§]{0,200}?)\s*§/g, function(m, txt){
+    return '<span style="border-bottom:2px solid #16a34a;padding:0 4px;color:#166534;font-weight:600">' + txt + '</span>';
+  });
 }
 function showErrCard() {
   const e = errTestQueue[errTestIndex];
   document.getElementById('errProgress').textContent = (errTestIndex + 1) + ' / ' + errTestQueue.length;
-  document.getElementById('errCardQuestion').innerHTML = fmtErrText(formatMarkdown(e.question || ''));
-  document.getElementById('errCardOptions').innerHTML = e.options ? formatMarkdown(e.options) : '<span style="color:#999">（无选项）</span>';
-  document.getElementById('errCardAnswer').innerHTML = formatMarkdown(e.answer || '');
+  document.getElementById('errCardQuestion').innerHTML = errRender(e.question);
+  document.getElementById('errCardOptions').innerHTML = e.options ? errRender(e.options) : '<span style="color:#999">（无选项）</span>';
+  document.getElementById('errCardAnswer').innerHTML = errRender(e.answer || '');
   const reasonBox = document.getElementById('errCardReason');
-  if (e.reason) { reasonBox.style.display = 'block'; reasonBox.innerHTML = formatMarkdown(e.reason); }
+  if (e.reason) { reasonBox.style.display = 'block'; reasonBox.innerHTML = errRender(e.reason); }
   else { reasonBox.style.display = 'none'; }
   // 切换卡片时重置答案隐藏状态
   document.getElementById('errAnswerBox').classList.add('hidden');
