@@ -1040,7 +1040,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1055';
+const BUILD = '20261114-1056';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -4093,69 +4093,6 @@ function renderErrors() {
       </button>
     </div>
 
-    <!-- 测试模式选择界面 -->
-    <div id="errTestSetup" style="display:none;position:fixed;inset:0;z-index:300;background:#f0fdf4;flex-direction:column">
-      <div style="position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:310;display:flex;flex-direction:column;gap:8px">
-        <button onclick="startErrorTest()" style="background:#16a34a;color:#fff;border:none;border-radius:0 12px 12px 0;padding:16px 10px;cursor:pointer;font-size:13px;font-weight:600;writing-mode:vertical-lr;box-shadow:4px 0 12px rgba(22,163,74,.3)">🧠 开始测试</button>
-        <button onclick="closeErrorTest()" style="background:#fff;color:#16a34a;border:1px solid #bbf7d0;border-left:none;border-radius:0 12px 12px 0;padding:12px 10px;cursor:pointer;font-size:12px;writing-mode:vertical-lr;box-shadow:4px 0 12px rgba(0,0,0,.1)">✕ 关闭</button>
-      </div>
-      <div style="flex:1;overflow-y:auto;padding:24px 24px 24px 60px">
-        <div style="max-width:680px;margin:0 auto">
-          <h2 style="margin:0 0 8px;font-size:20px;color:#166534">🧠 错题测试</h2>
-          <p style="color:#16a34a;font-size:13px;margin:0 0 16px">勾选要测试的错题，然后点左侧"开始测试"</p>
-
-          <input class="inp" id="errTestSearchInput" placeholder="🔍 搜索题干/答案/标签/考点..." style="margin-bottom:12px" oninput="window.errTestSearch=this.value;renderErrTestList()">
-
-          <div class="chips" id="errTestTags" style="margin-bottom:12px;flex-wrap:wrap"></div>
-
-          <div style="display:flex;gap:8px;margin-bottom:16px;align-items:center;flex-wrap:wrap">
-            <button onclick="errTestSelectAll(true)" style="padding:4px 12px;border-radius:6px;border:1px solid #bbf7d0;background:#fff;color:#166534;cursor:pointer;font-size:12px">全选</button>
-            <button onclick="errTestSelectAll(false)" style="padding:4px 12px;border-radius:6px;border:1px solid #bbf7d0;background:#fff;color:#166534;cursor:pointer;font-size:12px">全不选</button>
-            <span id="errTestCount" style="font-size:12px;color:#16a34a"></span>
-            <div class="seg" style="margin-left:auto">
-              <button onclick="setErrSort('desc')">↓ 最新在前</button>
-              <button onclick="setErrSort('asc')">↑ 最早在前</button>
-            </div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#166534"><input type="checkbox" id="errShuffleChk"> 测试时乱序</label>
-          </div>
-          <div id="errTestList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:20px"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 测试卡片界面 -->
-    <div id="errTestCard" style="display:none;position:fixed;inset:0;z-index:300;background:#f0fdf4;flex-direction:column">
-      <div style="position:fixed;left:24px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:12px;z-index:310" onclick="event.stopPropagation()">
-        <button onclick="errPrevCard()" style="width:48px;height:48px;border-radius:12px;border:1px solid #bbf7d0;background:#fff;color:#16a34a;cursor:pointer;font-size:20px;box-shadow:0 2px 8px rgba(22,163,74,.15)">↑</button>
-        <button onclick="errNextCard()" style="width:48px;height:48px;border-radius:12px;border:1px solid #bbf7d0;background:#fff;color:#16a34a;cursor:pointer;font-size:20px;box-shadow:0 2px 8px rgba(22,163,74,.15)">↓</button>
-        <button onclick="closeErrorTest()" style="width:48px;height:48px;border-radius:12px;border:1px solid #fecaca;background:#fff;color:#dc2626;cursor:pointer;font-size:18px;box-shadow:0 2px 8px rgba(220,38,38,.15)">✕</button>
-      </div>
-      <div style="flex:1;display:flex;flex-direction:column;padding:16px 40px 16px 90px;overflow:hidden">
-        <div style="text-align:center;margin-bottom:12px;flex-shrink:0">
-          <span id="errProgress" style="font-size:20px;font-weight:700;background:#86efac;padding:4px 20px;border-radius:20px;box-shadow:0 4px 12px rgba(134,239,172,.5);color:#166534">1 / 1</span>
-        </div>
-        <div style="flex:1;display:flex;flex-direction:column;gap:10px;max-width:1400px;width:100%;margin:0 auto;min-height:0">
-          <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0">
-            <div style="background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(22,163,74,.1);padding:20px;overflow-y:auto;height:100%">
-              <div style="font-size:14px;color:#6b7280;font-weight:700;margin-bottom:10px">📄 题目原文</div>
-              <div id="errCardQuestion" style="font-size:18px;color:#1f2937;line-height:1.9"></div>
-            </div>
-            <div style="background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(22,163,74,.1);padding:20px;overflow-y:auto;height:100%">
-              <div style="font-size:14px;color:#6b7280;font-weight:700;margin-bottom:10px">📋 选项</div>
-              <div id="errCardOptions" style="font-size:18px;color:#1f2937;line-height:1.9"></div>
-            </div>
-          </div>
-          <div id="errAnswerPlaceholder" style="height:120px;flex-shrink:0;background:#fff;border:2px dashed #86efac;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#16a34a;font-size:15px;font-weight:600" onclick="document.getElementById('errAnswerBox').classList.remove('hidden');this.style.display='none'">
-            👆 点这里显示答案与解析
-          </div>
-          <div id="errAnswerBox" class="hidden" style="background:#f0fdf4;border:2px solid #86efac;border-radius:12px;padding:20px;overflow-y:auto;flex-shrink:0;max-height:240px;cursor:pointer" onclick="this.classList.add('hidden');document.getElementById('errAnswerPlaceholder').style.display='flex'">
-            <div style="font-size:14px;color:#16a34a;font-weight:700;margin-bottom:10px">✅ 正确答案与解析</div>
-            <div id="errCardAnswer" style="font-size:20px;color:#166534;font-weight:700;margin-bottom:10px"></div>
-            <div id="errCardReason" style="font-size:15px;color:#92400e;line-height:1.8;padding:12px 14px;background:#fffbeb;border-radius:8px;border-left:3px solid #f59e0b"></div>
-          </div>
-        </div>
-      </div>
-    </div>
 
     <div id="errorList" style="max-height:calc(100vh - 180px);overflow-y:auto;padding-right:4px">
       ${filtered.length === 0 ? `
@@ -7860,6 +7797,70 @@ document.addEventListener('click', function(ev){
   <button onclick="adjustFontSize(-4)" title="减小字体" style="width:32px;height:32px;border:none;background:#f0f7f0;border-radius:50%;cursor:pointer;font-size:16px;font-weight:600;color:var(--ink)">A-</button>
 </div>
 
+
+<!-- 错题测试模式（放在 #main 之外，页面重渲染不会消失） -->
+    <div id="errTestSetup" style="display:none;position:fixed;inset:0;z-index:300;background:#f0fdf4;flex-direction:column">
+      <div style="position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:310;display:flex;flex-direction:column;gap:8px">
+        <button onclick="startErrorTest()" style="background:#16a34a;color:#fff;border:none;border-radius:0 12px 12px 0;padding:16px 10px;cursor:pointer;font-size:13px;font-weight:600;writing-mode:vertical-lr;box-shadow:4px 0 12px rgba(22,163,74,.3)">🧠 开始测试</button>
+        <button onclick="closeErrorTest()" style="background:#fff;color:#16a34a;border:1px solid #bbf7d0;border-left:none;border-radius:0 12px 12px 0;padding:12px 10px;cursor:pointer;font-size:12px;writing-mode:vertical-lr;box-shadow:4px 0 12px rgba(0,0,0,.1)">✕ 关闭</button>
+      </div>
+      <div style="flex:1;overflow-y:auto;padding:24px 24px 24px 60px">
+        <div style="max-width:680px;margin:0 auto">
+          <h2 style="margin:0 0 8px;font-size:20px;color:#166534">🧠 错题测试</h2>
+          <p style="color:#16a34a;font-size:13px;margin:0 0 16px">勾选要测试的错题，然后点左侧"开始测试"</p>
+
+          <input class="inp" id="errTestSearchInput" placeholder="🔍 搜索题干/答案/标签/考点..." style="margin-bottom:12px" oninput="window.errTestSearch=this.value;renderErrTestList()">
+
+          <div class="chips" id="errTestTags" style="margin-bottom:12px;flex-wrap:wrap"></div>
+
+          <div style="display:flex;gap:8px;margin-bottom:16px;align-items:center;flex-wrap:wrap">
+            <button onclick="errTestSelectAll(true)" style="padding:4px 12px;border-radius:6px;border:1px solid #bbf7d0;background:#fff;color:#166534;cursor:pointer;font-size:12px">全选</button>
+            <button onclick="errTestSelectAll(false)" style="padding:4px 12px;border-radius:6px;border:1px solid #bbf7d0;background:#fff;color:#166534;cursor:pointer;font-size:12px">全不选</button>
+            <span id="errTestCount" style="font-size:12px;color:#16a34a"></span>
+            <div class="seg" style="margin-left:auto">
+              <button onclick="setErrSort('desc')">↓ 最新在前</button>
+              <button onclick="setErrSort('asc')">↑ 最早在前</button>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#166534"><input type="checkbox" id="errShuffleChk"> 测试时乱序</label>
+          </div>
+          <div id="errTestList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:20px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 测试卡片界面 -->
+    <div id="errTestCard" style="display:none;position:fixed;inset:0;z-index:300;background:#f0fdf4;flex-direction:column">
+      <div style="position:fixed;left:24px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:12px;z-index:310" onclick="event.stopPropagation()">
+        <button onclick="errPrevCard()" style="width:48px;height:48px;border-radius:12px;border:1px solid #bbf7d0;background:#fff;color:#16a34a;cursor:pointer;font-size:20px;box-shadow:0 2px 8px rgba(22,163,74,.15)">↑</button>
+        <button onclick="errNextCard()" style="width:48px;height:48px;border-radius:12px;border:1px solid #bbf7d0;background:#fff;color:#16a34a;cursor:pointer;font-size:20px;box-shadow:0 2px 8px rgba(22,163,74,.15)">↓</button>
+        <button onclick="closeErrorTest()" style="width:48px;height:48px;border-radius:12px;border:1px solid #fecaca;background:#fff;color:#dc2626;cursor:pointer;font-size:18px;box-shadow:0 2px 8px rgba(220,38,38,.15)">✕</button>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;padding:16px 40px 16px 90px;overflow:hidden">
+        <div style="text-align:center;margin-bottom:12px;flex-shrink:0">
+          <span id="errProgress" style="font-size:20px;font-weight:700;background:#86efac;padding:4px 20px;border-radius:20px;box-shadow:0 4px 12px rgba(134,239,172,.5);color:#166534">1 / 1</span>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px;max-width:1400px;width:100%;margin:0 auto;min-height:0">
+          <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0">
+            <div style="background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(22,163,74,.1);padding:20px;overflow-y:auto;height:100%">
+              <div style="font-size:14px;color:#6b7280;font-weight:700;margin-bottom:10px">📄 题目原文</div>
+              <div id="errCardQuestion" style="font-size:18px;color:#1f2937;line-height:1.9"></div>
+            </div>
+            <div style="background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(22,163,74,.1);padding:20px;overflow-y:auto;height:100%">
+              <div style="font-size:14px;color:#6b7280;font-weight:700;margin-bottom:10px">📋 选项</div>
+              <div id="errCardOptions" style="font-size:18px;color:#1f2937;line-height:1.9"></div>
+            </div>
+          </div>
+          <div id="errAnswerPlaceholder" style="height:120px;flex-shrink:0;background:#fff;border:2px dashed #86efac;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#16a34a;font-size:15px;font-weight:600" onclick="document.getElementById('errAnswerBox').classList.remove('hidden');this.style.display='none'">
+            👆 点这里显示答案与解析
+          </div>
+          <div id="errAnswerBox" class="hidden" style="background:#f0fdf4;border:2px solid #86efac;border-radius:12px;padding:20px;overflow-y:auto;flex-shrink:0;max-height:240px;cursor:pointer" onclick="this.classList.add('hidden');document.getElementById('errAnswerPlaceholder').style.display='flex'">
+            <div style="font-size:14px;color:#16a34a;font-weight:700;margin-bottom:10px">✅ 正确答案与解析</div>
+            <div id="errCardAnswer" style="font-size:20px;color:#166534;font-weight:700;margin-bottom:10px"></div>
+            <div id="errCardReason" style="font-size:15px;color:#92400e;line-height:1.8;padding:12px 14px;background:#fffbeb;border-radius:8px;border-left:3px solid #f59e0b"></div>
+          </div>
+        </div>
+      </div>
+    </div>
 
 <!-- 好句闪卡 - 句子选择界面 -->
 <div id="flashcardSelectOverlay" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.85);z-index:1000;flex-direction:column;align-items:center;padding:30px 20px">
