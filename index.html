@@ -1040,7 +1040,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1057';
+const BUILD = '20261114-1058';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2740,6 +2740,15 @@ function openResourceModal(id) {
   // 两栏里 Tab 缩进（项目符号逐级缩进，Shift+Tab 退回）
   resEnableTabIndent(document.getElementById('resLeft'));
   resEnableTabIndent(document.getElementById('resRight'));
+  // 打开即默认「只看右栏 + 全屏编辑」，方便直接看正文/编辑
+  setTimeout(function(){
+    try {
+      resToggleCol('right');
+      var fb = document.getElementById('resFullBtn');
+      var m = document.querySelector('#modalContainer .modal');
+      if (fb && m && !m.classList.contains('modal-full')) resToggleFull(fb);
+    } catch (e) {}
+  }, 0);
 }
 
 // Tab 缩进：项目符号里 Tab 降一级、Shift+Tab 升一级；普通段落 Tab 缩进 4 格
