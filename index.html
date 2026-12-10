@@ -1040,7 +1040,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1058';
+const BUILD = '20261114-1059';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -4091,10 +4091,13 @@ function renderErrors() {
       <p class="page-desc">错题收录与闪卡测试</p>
       <div class="grow"></div>
       <input class="inp" placeholder="🔍 搜索题目/答案/标签..." value="${escapeHtml(window.errSearch||'')}" oninput="errSearch=this.value;renderPage('errors');setTimeout(()=>{const el=document.querySelector('input[placeholder*=搜索]');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}})" style="width:200px;margin-right:10px">
-      <div class="chips" id="errorFilter" style="margin-right:10px">
-        <button class="${!window.errFilterTag || window.errFilterTag==='all' ? 'on' : ''}" onclick="window.errFilterTag='all';renderPage('errors')">全部 (${sorted.length})</button>
-        ${allTags.map(t => `<button class="${window.errFilterTag===t ? 'on' : ''}" onclick="window.errFilterTag='${t.replace(/'/g,"\\'")}';renderPage('errors')">${escapeHtml(t)}</button>`).join('')}
-      </div>
+      <select class="sel" id="errorFilterSel" onchange="window.errFilterTag=this.value;renderPage('errors')" title="按标签筛选错题" style="margin-right:10px;max-width:220px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1f2937;font-size:13px;cursor:pointer">
+        <option value="all" ${(!window.errFilterTag||window.errFilterTag==='all')?'selected':''}>🏷 全部标签 (${sorted.length})</option>
+        ${allTags.map(t => {
+          var n = sorted.filter(x => splitErrTags(x.errorType).includes(t)).length;
+          return `<option value="${escapeHtml(t)}" ${window.errFilterTag===t?'selected':''}>${escapeHtml(t)} (${n})</option>`;
+        }).join('')}
+      </select>
       <button class="btn btn-primary" onclick="openErrorTest()" style="margin-right:8px">🧠 测试模式</button>
       <button class="btn btn-dark" onclick="openErrorModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -4129,6 +4132,7 @@ function errorCardHTML(e) {
           </div>
         </div>
         <span class="error-date num">${e.date}</span>
+        <button class="btn btn-primary btn-xs" onclick="event.stopPropagation();errTestSingle('${e.id}')" title="只测试这一道错题">🧠 测试</button>
         <button class="btn btn-ghost btn-xs" onclick="event.stopPropagation();openErrorModal('${e.id}')">编辑</button>
       </div>
       <div class="error-body hidden">
@@ -5022,6 +5026,20 @@ function showErrCard() {
   // 切换卡片时重置答案隐藏状态
   document.getElementById('errAnswerBox').classList.add('hidden');
   document.getElementById('errAnswerPlaceholder').style.display = 'flex';
+}
+
+// 单题测试：直接从错题卡片进入测试模式，只显示这一道
+function errTestSingle(id) {
+  var e = (db.errors || []).find(function(x){ return x.id === id; });
+  if (!e) { toast('未找到该错题'); return; }
+  errTestQueue = [e];
+  errTestIndex = 0;
+  var setup = document.getElementById('errTestSetup');
+  if (setup) setup.style.display = 'none';
+  var card = document.getElementById('errTestCard');
+  if (!card) { toast('测试界面未就绪，请刷新页面'); return; }
+  card.style.display = 'flex';
+  showErrCard();
 }
 
 function errNextCard() {
