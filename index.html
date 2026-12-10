@@ -428,6 +428,9 @@ svg { display: block; }
 .essay-section { margin-top: 16px; }
 .essay-section-label { font-size: 12px; color: var(--ink3); font-weight: 700; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
 .essay-section-content { font-size: 14px; line-height: 1.8; color: var(--ink2); white-space: pre-wrap; padding: 14px 16px; background: #f8fafc; border-radius: 10px; border-left: 3px solid #cbd5e1; }
+.essay-section-content table { white-space: normal; max-width: 100%; }
+.essay-section-content table th, .essay-section-content table td { white-space: normal; }
+.essay-section-content table caption { white-space: normal; }
 .essay-section-content.essay-model { background: #f0fdf4; border-left-color: #22c55e; color: #14532d; line-height: 1.9; font-size: 14.5px; }
 .essay-tag-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .essay-tag-filter button { height: 28px; padding: 0 12px; border-radius: 999px; background: var(--fill); font-size: 12.5px; color: var(--ink2); cursor: pointer; }
@@ -1040,7 +1043,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1060';
+const BUILD = '20261114-1061';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2695,7 +2698,7 @@ function openResourceModal(id) {
   function toInitHtml(v) {
     if (!v) return '';
     var trimmed = v.trim();
-    if (/^<[a-z!/]/.test(trimmed)) return v; // already HTML
+    if (/^<[a-z!/]/.test(trimmed)) return resTidyHtml(v); // already HTML
     return inspRenderBullets(v);
   }
   var leftHtml = toInitHtml((r&&r.leftContent)||'');
@@ -2726,8 +2729,8 @@ function openResourceModal(id) {
     var t = document.getElementById('resTitle').value.trim();
     var lEd = document.getElementById('resLeft');
     var rEd = document.getElementById('resRight');
-    var l = lEd ? inspSanitize(lEd.innerHTML) : '';
-    var rt = rEd ? inspSanitize(rEd.innerHTML) : '';
+    var l = lEd ? inspSanitize(resTidyHtml(lEd.innerHTML)) : '';
+    var rt = rEd ? inspSanitize(resTidyHtml(rEd.innerHTML)) : '';
     if (!t) { toast('请填标题'); return; }
     var tags = (document.getElementById('resTags').value||'').split(/[,，]/).map(function(s){return s.trim();}).filter(Boolean);
     if (r) { r.title=t; r.leftContent=l; r.rightContent=rt; r.content=rt; r.tags=tags; }
@@ -6680,7 +6683,7 @@ function renderEssayBoard(e) {
     // 检测是否为HTML内容（WYSIWYG编辑器产出），是则直接渲染，否则走markdown
     function resRender(txt) {
       if (!txt || !txt.trim()) return '';
-      if (/^<[a-z!/]/.test(txt.trim())) return inspSanitize(txt);
+      if (/^<[a-z!/]/.test(txt.trim())) return inspSanitize(resTidyHtml(txt));
       return formatMarkdown(txt);
     }
     if (lc.trim()) {
@@ -10849,6 +10852,21 @@ function inspModal({ title, fields, onSave }) {
 }
 
 // WYSIWYG helpers
+// 清掉标签之间「只有换行/缩进」的空白：这些空白在资料板 pre-wrap 下会变成空行，把表格往下挤（看起来像表格移位）
+function resTidyHtml(html) {
+  if (!html) return '';
+  var s = String(html);
+  // 标签之间夹着换行（纯排版空白）→ 直接去掉
+  s = s.replace(/>[ \t]*\r?\n[ \t]*</g, '><');
+  // 表格内部的多余换行与缩进（会导致单元格里出现空行/错位）
+  s = s.replace(/<table[\s\S]*?<\/table>/gi, function(m){
+    return m.replace(/\r?\n[ \t]*/g, '').replace(/>[ \t]{2,}</g, '><');
+  });
+  // 行首行尾的孤立换行
+  s = s.replace(/^\s*\r?\n+/, '').replace(/\r?\n+\s*$/, '');
+  return s;
+}
+
 function inspSanitize(html) {
   if (!html) return '';
   // strip dangerous tags/attrs
@@ -10868,7 +10886,7 @@ function inspInsertTableHtml(id) {
   const ed = document.getElementById(id);
   if (!ed) return;
   ed.focus();
-  const tpl = '<table style="border-collapse:collapse;width:100%;font-size:13px;margin:8px 0"><thead><tr>' +
+  const tpl = '<table style="border-collapse:collapse;width:100%;max-width:100%;table-layout:auto;font-size:13px;margin:8px 0"><thead><tr>' +
     '<th style="border:1px solid #94a3b8;background:#2563eb;color:#fff;padding:6px 10px;text-align:left">列1</th>' +
     '<th style="border:1px solid #94a3b8;background:#2563eb;color:#fff;padding:6px 10px;text-align:left">列2</th>' +
     '<th style="border:1px solid #94a3b8;background:#2563eb;color:#fff;padding:6px 10px;text-align:left">列3</th>' +
