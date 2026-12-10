@@ -1040,7 +1040,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1059';
+const BUILD = '20261114-1060';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -4884,7 +4884,7 @@ function renderErrTestList() {
         const e = x.e;
         return '<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#fff;border:1px solid #bbf7d0;border-radius:10px">' +
           '<input type="checkbox" checked data-idx="' + x.idx + '">' +
-          '<span style="font-size:13px;font-weight:600;color:#166534">' + escapeHtml(e.studentName) + '</span>' +
+          '<span style="font-size:13px;font-weight:600;color:#166534">' + escapeHtml(e.studentName || '') + '</span>' +
           '<span style="font-size:11px;color:#dc2626">' + escapeHtml(e.errorType || '') + '</span>' +
           '<span style="font-size:13px;color:#16a34a;margin-left:auto;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(errPlain(e.question).slice(0, 50)) + '</span>' +
           '</div>';
