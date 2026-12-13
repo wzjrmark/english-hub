@@ -1043,7 +1043,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1061';
+const BUILD = '20261114-1062';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2683,6 +2683,12 @@ function openResourceModal(id) {
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'bold\')" title="加粗" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700">B</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'underline\')" title="下划线" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;text-decoration:underline">U</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'italic\')" title="斜体" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-style:italic">I</button>' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resFontSize(-2,\'resLeft\')" title="选中的文字缩小 2 号" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700">A−</button>' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resFontSize(2,\'resLeft\')" title="选中的文字放大 2 号" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:15px;font-weight:700">A+</button>' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resFontReset(\'resLeft\')" title="把选中文字恢复默认字号" style="padding:4px 10px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;cursor:pointer;font-size:13px">A 默认</button>' +
+    '<select class="res-font-sel" onmousedown="resFontRemember()" onchange="resFontSet(this.value,\'resLeft\');this.selectedIndex=0" title="选中文字后选字号" style="padding:4px 6px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;cursor:pointer">' +
+      '<option value="">字号</option><option value="12">12</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option><option value="24">24</option><option value="28">28</option><option value="32">32</option><option value="36">36</option><option value="40">40</option>' +
+    '</select>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'insertUnorderedList\')" title="项目符号" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">• 列表</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'formatBlock\',\'h3\')" title="标题" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">H</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'foreColor\',\'#dc2626\')" title="文字标红" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fee2e2;border-radius:6px;cursor:pointer;font-size:13px;color:#dc2626;font-weight:700">红</button>' +
@@ -2743,6 +2749,9 @@ function openResourceModal(id) {
   // 两栏里 Tab 缩进（项目符号逐级缩进，Shift+Tab 退回）
   resEnableTabIndent(document.getElementById('resLeft'));
   resEnableTabIndent(document.getElementById('resRight'));
+  // 字号按钮：记住最后一次选区，点下拉框不会丢选区
+  resFontTrack(document.getElementById('resLeft'));
+  resFontTrack(document.getElementById('resRight'));
   // 打开即默认「只看右栏 + 全屏编辑」，方便直接看正文/编辑
   setTimeout(function(){
     try {
@@ -3105,6 +3114,110 @@ function resWrapBracket(edId) {
   sel.removeAllRanges();
   sel.addRange(newRange);
   toast('已添加 [ ]，打开资料板会自动变成遮盖答案');
+}
+
+// 资料编辑：选中文字调字号
+function resFontHost(edId) {
+  return document.getElementById(edId || 'resLeft');
+}
+// 记住编辑区里最后一次选区（点下拉框会丢焦点，这里兜底）
+function resFontRemember() {
+  var sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  var r = sel.getRangeAt(0);
+  var n = r.commonAncestorContainer;
+  var el = n.nodeType === 1 ? n : n.parentElement;
+  if (el && el.closest && el.closest('[contenteditable="true"]')) {
+    window._resFontR = r.cloneRange();
+  }
+}
+function resFontTrack(ed) {
+  if (!ed || ed.dataset.fontTrack === '1') return;
+  ed.dataset.fontTrack = '1';
+  ['mouseup', 'keyup', 'blur'].forEach(function(ev){
+    ed.addEventListener(ev, function(){ setTimeout(resFontRemember, 0); });
+  });
+}
+function resFontSelRange(ed) {
+  var sel = window.getSelection();
+  if (ed && sel && sel.rangeCount) {
+    var r = sel.getRangeAt(0);
+    if (ed.contains(r.commonAncestorContainer)) return r;
+  }
+  var saved = window._resFontR;
+  if (ed && saved && ed.contains(saved.commonAncestorContainer)) return saved;
+  return null;
+}
+// 找选区外层可改字号的 span（同字号可直接改，避免嵌套）
+function resFontWrap(r, px) {
+  var host = r.commonAncestorContainer;
+  var el = host.nodeType === 1 ? host : host.parentElement;
+  var same = el && el.tagName === 'SPAN' && el.style && el.style.fontSize && el.textContent === r.toString();
+  if (same) { el.style.fontSize = px + 'px'; return el; }
+  var span = document.createElement('span');
+  span.style.fontSize = px + 'px';
+  try { r.surroundContents(span); }
+  catch (e) { var frag = r.extractContents(); span.appendChild(frag); r.insertNode(span); }
+  return span;
+}
+function resFontNow(r, ed) {
+  var n = r.startContainer;
+  var el = n.nodeType === 1 ? n : n.parentElement;
+  var px = el ? parseFloat(getComputedStyle(el).fontSize) : 0;
+  if (!px || isNaN(px)) px = parseFloat(getComputedStyle(ed).fontSize) || 14;
+  return Math.round(px);
+}
+function resFontSize(step, edId) {
+  var ed = resFontHost(edId);
+  var r = resFontSelRange(ed);
+  if (!r) { toast('请先在' + (edId === 'resRight' ? '右栏' : '左栏') + '里选中文字'); return; }
+  if (r.collapsed) { toast('请先选中要改字号的文字（Ctrl+A 可全选）'); return; }
+  var now = resFontNow(r, ed);
+  var px = Math.max(10, Math.min(48, now + step));
+  if (px === now) { toast('已经到了极限字号 ' + now + 'px'); return; }
+  var span = resFontWrap(r, px);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  var nr = document.createRange(); nr.selectNodeContents(span); sel.addRange(nr);
+  if (ed) ed.focus();
+  toast('字号 ' + px + 'px');
+}
+function resFontSet(px, edId) {
+  px = parseInt(px, 10);
+  if (!px) return;
+  var ed = resFontHost(edId);
+  var r = resFontSelRange(ed);
+  if (!r) { toast('请先在' + (edId === 'resRight' ? '右栏' : '左栏') + '里选中文字'); return; }
+  if (r.collapsed) { toast('请先选中要改字号的文字（Ctrl+A 可全选）'); return; }
+  var span = resFontWrap(r, px);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  var nr = document.createRange(); nr.selectNodeContents(span); sel.addRange(nr);
+  if (ed) ed.focus();
+  toast('字号 ' + px + 'px');
+}
+function resFontReset(edId) {
+  var ed = resFontHost(edId);
+  var r = resFontSelRange(ed);
+  if (!r) { toast('请先在编辑区选中文字'); return; }
+  if (r.collapsed) { toast('请先选中要恢复字号的文字'); return; }
+  var n = r.commonAncestorContainer;
+  var el = n.nodeType === 1 ? n : n.parentElement;
+  var span = el && el.tagName === 'SPAN' && el.style && el.style.fontSize ? el : (el ? el.closest('span[style*="font-size"]') : null);
+  if (span && span.style.fontSize) {
+    span.style.fontSize = '';
+    if (!span.getAttribute('style')) {
+      var p = span.parentNode;
+      while (span.firstChild) p.insertBefore(span.firstChild, span);
+      p.removeChild(span);
+      p.normalize();
+    }
+    toast('已恢复默认字号');
+  } else {
+    document.execCommand('removeFormat');
+    toast('已恢复默认字号');
+  }
+  if (ed) ed.focus();
 }
 
 function resToggleCol(mode) {
