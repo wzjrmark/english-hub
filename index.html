@@ -1043,7 +1043,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1063';
+const BUILD = '20261114-1064';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2066,7 +2066,26 @@ function loadHomeWeather() {
     });
   });
 }
+// 全局：输入框/文本域/可编辑区正在中文选字时，暂时拦住页面重绘，选完再补一次
+document.addEventListener('compositionstart', function(e){
+  var t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) window._imeBusy = true;
+}, true);
+document.addEventListener('compositionend', function(e){
+  var t = e.target;
+  if (!t) return;
+  window._imeBusy = false;
+  var pending = window._imePending;
+  window._imePending = null;
+  if (pending) { try { renderPage(pending); } catch (err) {} }
+  if (t.id) {
+    var n = document.getElementById(t.id);
+    if (n) { try { n.focus(); } catch (e2) {} }
+  }
+}, true);
 function renderPage(page) {
+  // 中文输入法正在选字时不要重绘（重绘会替换掉输入框、打断候选词，等于打不进中文）
+  if (window._imeBusy) { window._imePending = page; return; }
   const main = document.getElementById('main');
   
   // 关闭AI面板
@@ -2638,10 +2657,28 @@ function resSearchFocus() {
     el.setSelectionRange(v.length, v.length);
   } catch (e) {}
 }
+// 中文输入法（搜狗/微软拼音）正在选字时不能重绘页面，否则输入框被替换、候选词消失，等于打不进中文
+function resCompositionStart() {
+  window._resComposing = true;
+  clearTimeout(window._resSearchT);
+}
+function resCompositionEnd(el) {
+  window._resComposing = false;
+  resOnSearch(el);
+}
+// 用捕获监听兜底（内联 oncompositionstart 在部分输入法/浏览器里不触发）
+document.addEventListener('compositionstart', function(e){
+  if (e.target && e.target.id === 'resSearchInput') resCompositionStart();
+}, true);
+document.addEventListener('compositionend', function(e){
+  if (e.target && e.target.id === 'resSearchInput') resCompositionEnd(e.target);
+}, true);
 function resOnSearch(el) {
   resSearch = el.value;
   clearTimeout(window._resSearchT);
+  if (window._resComposing) return; // 选字中：等 compositionend 再搜
   window._resSearchT = setTimeout(function(){
+    if (window._resComposing) return;
     renderPage('resources');
     resSearchFocus();
   }, 280);
@@ -2671,7 +2708,7 @@ function renderResources() {
     </div>
     <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
       <div style="flex:1;min-width:220px;max-width:380px;display:flex;gap:6px;align-items:center">
-        <input class="inp" id="resSearchInput" type="text" placeholder="🔍 搜索标题/内容/标签..." value="${escapeHtml(resSearch||'')}" oninput="resOnSearch(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();resSearch=this.value;clearTimeout(window._resSearchT);renderPage('resources');resSearchFocus();}else if(event.key==='Escape'){this.value='';resSearch='';renderPage('resources');resSearchFocus();}" style="flex:1">
+        <input class="inp" id="resSearchInput" type="text" placeholder="🔍 搜索标题/内容/标签..." value="${escapeHtml(resSearch||'')}" oninput="resOnSearch(this)" oncompositionstart="resCompositionStart()" oncompositionend="resCompositionEnd(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();resSearch=this.value;clearTimeout(window._resSearchT);renderPage('resources');resSearchFocus();}else if(event.key==='Escape'){this.value='';resSearch='';renderPage('resources');resSearchFocus();}" style="flex:1">
         ${resSearch ? '<button type="button" onclick="resSearch=&quot;&quot;;renderPage(&quot;resources&quot;)" title="清空搜索" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;color:var(--ink2)">✕ 清空</button>' : ''}
       </div>
     </div>
