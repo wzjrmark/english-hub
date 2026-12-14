@@ -1043,7 +1043,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1062';
+const BUILD = '20261114-1063';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2628,6 +2628,24 @@ let lessonWeekOffset = 0;
 let resSearch = '';
 let lessonTagFilter = '';
 
+// 资料库搜索：防抖 + 重绘后把焦点和光标放回搜索框（否则打一个字就失去光标，看起来像搜不了）
+function resSearchFocus() {
+  var el = document.getElementById('resSearchInput');
+  if (!el) return;
+  try {
+    el.focus();
+    var v = el.value || '';
+    el.setSelectionRange(v.length, v.length);
+  } catch (e) {}
+}
+function resOnSearch(el) {
+  resSearch = el.value;
+  clearTimeout(window._resSearchT);
+  window._resSearchT = setTimeout(function(){
+    renderPage('resources');
+    resSearchFocus();
+  }, 280);
+}
 function renderResources() {
   var all = [..._liveArr(db.resources)].sort(function(a,b){ return (b.createdAt||'').localeCompare(a.createdAt||''); });
   // gather tags
@@ -2652,7 +2670,10 @@ function renderResources() {
       <button class="btn btn-dark" onclick="openResourceModal()">+ 新建资料</button>
     </div>
     <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
-      <input class="inp" type="text" placeholder="🔍 搜索标题/内容/标签..." value="${escapeHtml(resSearch||'')}" oninput="resSearch=this.value;var t=this._rt;if(t)clearTimeout(t);var self=this;this._rt=setTimeout(function(){renderPage('resources');self.focus();self.setSelectionRange(self.value.length,self.value.length);},350)" style="flex:1;min-width:220px;max-width:380px">
+      <div style="flex:1;min-width:220px;max-width:380px;display:flex;gap:6px;align-items:center">
+        <input class="inp" id="resSearchInput" type="text" placeholder="🔍 搜索标题/内容/标签..." value="${escapeHtml(resSearch||'')}" oninput="resOnSearch(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();resSearch=this.value;clearTimeout(window._resSearchT);renderPage('resources');resSearchFocus();}else if(event.key==='Escape'){this.value='';resSearch='';renderPage('resources');resSearchFocus();}" style="flex:1">
+        ${resSearch ? '<button type="button" onclick="resSearch=&quot;&quot;;renderPage(&quot;resources&quot;)" title="清空搜索" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;color:var(--ink2)">✕ 清空</button>' : ''}
+      </div>
     </div>
     ${tagList.length ? '<div style="display:flex;gap:10px;margin-bottom:14px;align-items:center"><label style="font-size:13px;color:var(--ink2)">🏷 标签筛选：</label><select onchange="window.resFilterTag=this.value;renderPage(\'resources\')" style="padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1f2937;font-size:13px;cursor:pointer;min-width:160px"><option value="all">全部 ('+all.length+')</option>'+tagList.map(function(t){return '<option value="'+escapeHtml(t)+'"'+(curTag===t?' selected':'')+'>#'+escapeHtml(t)+' ('+tagSet[t]+')</option>';}).join('')+'</select>'+(curTag!=='all'?'<button onclick="window.resFilterTag=\'all\';renderPage(\'resources\')" style="padding:4px 10px;font-size:12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer">✕ 清除</button>':'')+'</div>' : ''}
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px">
