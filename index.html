@@ -349,6 +349,10 @@ svg { display: block; }
 .modal-save-float { position: fixed; right: 20px; top: calc(50% + 56px); transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #16a34a; border: none; cursor: pointer; z-index: 110; box-shadow: 0 4px 16px rgba(22,163,74,.4); font-size: 20px; line-height: 1; }
 .modal-save-float:hover { background: #15803d; transform: translateY(-50%) scale(1.1); }
 .modal-body { padding: 20px 22px; }
+/* 编辑资料：工具栏收起时，弹窗变大、编辑区变高，正文看得更多 */
+.modal.res-editing.res-tb-collapsed { max-width: 1180px; max-height: 96vh; }
+.modal.res-editing.res-tb-collapsed .modal-head { padding: 10px 22px; }
+.modal.res-editing.res-tb-collapsed .modal-body { padding: 12px 18px; }
 .modal-foot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 10px; position: sticky; bottom: 0; background: #fff; z-index: 2; }
 .modal.modal-full { width:100%; max-width:100%; height:100vh; max-height:100vh; border-radius:0; display:flex; flex-direction:column; }
 .modal.modal-full .modal-body { flex:1; overflow-y:auto; }
@@ -1044,7 +1048,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1068';
+const BUILD = '20261114-1069';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2736,7 +2740,12 @@ function renderResources() {
 function openResourceModal(id) {
   var r = id ? (db.resources||[]).find(function(x){return x.id===id;}) : null;
   // WYSIWYG toolbar (shared with inspiration board)
-  var toolbarHtml = '<div style="display:flex;gap:4px;margin-bottom:4px;flex-wrap:wrap;padding:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px 8px 0 0">' +
+  var toolbarHtml = '<div style="margin-bottom:4px">' +
+    '<div style="display:flex;align-items:center;gap:8px;padding:0 0 5px">' +
+      '<button type="button" class="res-tb-btn" onmousedown="event.preventDefault()" onclick="resToolbarToggle()" title="把上面这排编辑工具收起来，编辑区就能多显示几行文字" style="padding:3px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:999px;cursor:pointer;font-size:12px;font-weight:700;color:#475569">▾ 收起工具栏</button>' +
+      '<span class="res-tb-tip" style="font-size:12px;color:#94a3b8">收起后可显示更多正文；随时点回来</span>' +
+    '</div>' +
+    '<div class="res-tb-body" style="display:flex;gap:4px;margin-bottom:4px;flex-wrap:wrap;padding:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px">' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resUndo(\'resLeft\')" title="撤销上一步（也可按 Ctrl+Z）" style="padding:4px 10px;border:1px solid #c7d2fe;background:#eef2ff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#3730a3">↩ 撤销</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resRedo(\'resLeft\')" title="重做刚撤销的一步（也可按 Ctrl+Y）" style="padding:4px 10px;border:1px solid #c7d2fe;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;color:#4338ca">↪ 重做</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resWrapBracket(\'resLeft\')" title="先选中文字，再点此按钮给它加上 [ ]（打开资料板后自动变成可点击的遮盖答案）" style="padding:4px 10px;border:1px solid #fcd34d;background:#fef3c7;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#92400e">[ ] 加括号</button>' +
@@ -2763,6 +2772,7 @@ function openResourceModal(id) {
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspInsertLinkHtml()" title="插入链接" style="padding:4px 10px;border:1px solid #e2e8f0;background:#dbeafe;border-radius:6px;cursor:pointer;font-size:13px">🔗 链接</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resInsertDivider(\'resLeft\')" title="在光标处插一条水平分割线" style="padding:4px 10px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#475569">➖ 分割线</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'removeFormat\')" title="清除格式" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">🧹</button>' +
+    '</div>' +
   '</div>';
   // Build initial HTML from existing content (convert plain text to HTML if needed)
   function toInitHtml(v) {
@@ -2819,6 +2829,10 @@ function openResourceModal(id) {
   // 撤销/重做：接管两栏的编辑历史
   resUndoInit(document.getElementById('resLeft'));
   resUndoInit(document.getElementById('resRight'));
+  // 工具栏收起/展开：沿用上次的选择
+  var _m = document.querySelector('.modal-mask .modal');
+  if (_m) _m.classList.add('res-editing');
+  resToolbarApply(localStorage.getItem('res_tb_hidden') === '1');
   // 打开即默认「只看右栏 + 全屏编辑」，方便直接看正文/编辑
   setTimeout(function(){
     try {
@@ -2932,6 +2946,39 @@ function resUndoInit(ed) {
   ed.addEventListener('paste', function(){ setTimeout(function(){ resUndoPush(ed, true); }, 0); });
   ed.addEventListener('drop', function(){ setTimeout(function(){ resUndoPush(ed, true); }, 0); });
 }
+// ===== 编辑工具栏：收起 / 展开（收起时同时放大编辑区高度，正文字数看得更多）=====
+function resToolbarApply(hidden) {
+  document.querySelectorAll('#modalBody .res-tb-body').forEach(function(el){
+    el.style.display = hidden ? 'none' : 'flex';
+  });
+  document.querySelectorAll('#modalBody .res-tb-btn').forEach(function(b){
+    b.textContent = hidden ? '▸ 展开工具栏' : '▾ 收起工具栏';
+    b.style.background = hidden ? '#eef2ff' : '#fff';
+    b.style.color = hidden ? '#3730a3' : '#475569';
+  });
+  document.querySelectorAll('#modalBody .res-tb-tip').forEach(function(t){
+    t.textContent = hidden ? '工具栏已收起，编辑区已变高' : '收起后可显示更多正文；随时点回来';
+  });
+  ['resLeft','resRight'].forEach(function(id){
+    var ed = document.getElementById(id);
+    if (!ed) return;
+    ed.style.maxHeight = hidden ? 'calc(96vh - 250px)' : '50vh';
+    if (hidden) ed.style.minHeight = '420px';
+    else ed.style.minHeight = '260px';
+  });
+  var m = document.querySelector('.modal-mask .modal');
+  if (m) m.classList.toggle('res-tb-collapsed', hidden);
+}
+function resToolbarToggle() {
+  var anyOpen = false;
+  document.querySelectorAll('#modalBody .res-tb-body').forEach(function(el){
+    if (el.style.display !== 'none') anyOpen = true;
+  });
+  var hide = anyOpen;                       // 当前是展开的 → 收起
+  try { localStorage.setItem('res_tb_hidden', hide ? '1' : '0'); } catch(e) {}
+  resToolbarApply(hide);
+}
+
 // 插入水平分割线（先压快照，可撤销）
 function resInsertDivider(edId) {
   var ed = document.getElementById(edId || 'resLeft');
