@@ -431,6 +431,7 @@ svg { display: block; }
 .essay-section-content table { white-space: normal; max-width: 100%; }
 .essay-section-content table th, .essay-section-content table td { white-space: normal; }
 .essay-section-content table caption { white-space: normal; }
+.essay-section-content hr { border:none; border-top:2px solid #cbd5e1; margin:16px 0; height:0; }
 .essay-section-content.essay-model { background: #f0fdf4; border-left-color: #22c55e; color: #14532d; line-height: 1.9; font-size: 14.5px; }
 .essay-tag-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .essay-tag-filter button { height: 28px; padding: 0 12px; border-radius: 999px; background: var(--fill); font-size: 12.5px; color: var(--ink2); cursor: pointer; }
@@ -1043,7 +1044,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1067';
+const BUILD = '20261114-1068';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2760,6 +2761,7 @@ function openResourceModal(id) {
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspTableCol(\'add\')" title="在当前列右侧加一列" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">➕列</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspTableCol(\'del\')" title="删除当前列" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">➖列</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspInsertLinkHtml()" title="插入链接" style="padding:4px 10px;border:1px solid #e2e8f0;background:#dbeafe;border-radius:6px;cursor:pointer;font-size:13px">🔗 链接</button>' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resInsertDivider(\'resLeft\')" title="在光标处插一条水平分割线" style="padding:4px 10px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#475569">➖ 分割线</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'removeFormat\')" title="清除格式" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">🧹</button>' +
   '</div>';
   // Build initial HTML from existing content (convert plain text to HTML if needed)
@@ -2930,6 +2932,43 @@ function resUndoInit(ed) {
   ed.addEventListener('paste', function(){ setTimeout(function(){ resUndoPush(ed, true); }, 0); });
   ed.addEventListener('drop', function(){ setTimeout(function(){ resUndoPush(ed, true); }, 0); });
 }
+// 插入水平分割线（先压快照，可撤销）
+function resInsertDivider(edId) {
+  var ed = document.getElementById(edId || 'resLeft');
+  if (!ed) return;
+  resSnapshot(edId || 'resLeft');
+  ed.focus();
+  try {
+    if (!document.execCommand('insertHorizontalRule', false, null)) throw new Error('x');
+  } catch (e) {
+    var sel = window.getSelection();
+    var html = '<hr style="border:none;border-top:2px solid #cbd5e1;margin:16px 0">';
+    if (sel && sel.rangeCount && ed.contains(sel.anchorNode)) {
+      var r = sel.getRangeAt(0);
+      r.deleteContents();
+      var tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      var node = tmp.firstChild;
+      r.insertNode(node);
+      var after = document.createElement('p');
+      after.innerHTML = '<br>';
+      node.parentNode.insertBefore(after, node.nextSibling);
+      var nr = document.createRange();
+      nr.setStart(after, 0); nr.collapse(true);
+      sel.removeAllRanges(); sel.addRange(nr);
+    } else {
+      ed.insertAdjacentHTML('beforeend', html + '<p><br></p>');
+    }
+  }
+  // 统一把插入的 hr 变成看得见的灰线
+  ed.querySelectorAll('hr').forEach(function(h){
+    h.style.border = 'none';
+    h.style.borderTop = '2px solid #cbd5e1';
+    h.style.margin = '16px 0';
+    h.style.height = '0';
+  });
+}
+
 // 自定义按钮改 DOM 前，先手动压一份快照
 function resSnapshot(edId) {
   var ed = document.getElementById(edId);
