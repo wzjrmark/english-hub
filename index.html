@@ -436,6 +436,8 @@ svg { display: block; }
 .essay-section-content table th, .essay-section-content table td { white-space: normal; }
 .essay-section-content table caption { white-space: normal; }
 .essay-section-content hr { border:none; border-top:2px solid #cbd5e1; margin:16px 0; height:0; }
+.essay-section-content ol { padding-left: 26px; margin: 6px 0; list-style: decimal; }
+.essay-section-content ul { padding-left: 24px; margin: 6px 0; list-style: disc; }
 .essay-section-content.essay-model { background: #f0fdf4; border-left-color: #22c55e; color: #14532d; line-height: 1.9; font-size: 14.5px; }
 .essay-tag-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .essay-tag-filter button { height: 28px; padding: 0 12px; border-radius: 999px; background: var(--fill); font-size: 12.5px; color: var(--ink2); cursor: pointer; }
@@ -1048,7 +1050,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1069';
+const BUILD = '20261114-1070';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2762,6 +2764,7 @@ function openResourceModal(id) {
       '<option value="">字号</option><option value="12">12</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option><option value="24">24</option><option value="28">28</option><option value="32">32</option><option value="36">36</option><option value="40">40</option>' +
     '</select>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'insertUnorderedList\')" title="项目符号" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">• 列表</button>' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resListNum(\'resLeft\')" title="数字列表（1. 2. 3.），选中多行再点可整段编号" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700">1. 数字列表</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'formatBlock\',\'h3\')" title="标题" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fff;border-radius:6px;cursor:pointer;font-size:13px">H</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspExec(\'foreColor\',\'#dc2626\')" title="文字标红" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fee2e2;border-radius:6px;cursor:pointer;font-size:13px;color:#dc2626;font-weight:700">红</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="inspInsertTableHtml(\'resLeft\')" title="插入表格" style="padding:4px 10px;border:1px solid #e2e8f0;background:#fef3c7;border-radius:6px;cursor:pointer;font-size:13px">📊 表格</button>' +
@@ -2977,6 +2980,21 @@ function resToolbarToggle() {
   var hide = anyOpen;                       // 当前是展开的 → 收起
   try { localStorage.setItem('res_tb_hidden', hide ? '1' : '0'); } catch(e) {}
   resToolbarApply(hide);
+}
+
+// 数字列表（1. 2. 3.）：先压快照，可撤销
+function resListNum(edId) {
+  var ed = document.getElementById(edId || 'resLeft');
+  if (!ed) return;
+  resSnapshot(edId || 'resLeft');
+  ed.focus();
+  try { document.execCommand('insertOrderedList', false, null); } catch (e) {}
+  // 统一一下编号列表的样式，避免贴着左边框
+  ed.querySelectorAll('ol').forEach(function(o){
+    o.style.paddingLeft = '26px';
+    o.style.margin = '6px 0';
+    o.style.listStyle = 'decimal';
+  });
 }
 
 // 插入水平分割线（先压快照，可撤销）
