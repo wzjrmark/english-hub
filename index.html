@@ -1043,7 +1043,7 @@ async function autoSync() {
   }
 }
 
-const BUILD = '20261114-1066';
+const BUILD = '20261114-1067';
 let db = loadDB();
 sanitizeDB();  // 开机先去重/限条，避免旧的重复膨胀数据卡住页面
 // 完形题老数据修正：答案长期落在 A 的，开机时随机打散一次并保存
@@ -2736,6 +2736,8 @@ function openResourceModal(id) {
   var r = id ? (db.resources||[]).find(function(x){return x.id===id;}) : null;
   // WYSIWYG toolbar (shared with inspiration board)
   var toolbarHtml = '<div style="display:flex;gap:4px;margin-bottom:4px;flex-wrap:wrap;padding:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px 8px 0 0">' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resUndo(\'resLeft\')" title="撤销上一步（也可按 Ctrl+Z）" style="padding:4px 10px;border:1px solid #c7d2fe;background:#eef2ff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#3730a3">↩ 撤销</button>' +
+    '<button type="button" onmousedown="event.preventDefault()" onclick="resRedo(\'resLeft\')" title="重做刚撤销的一步（也可按 Ctrl+Y）" style="padding:4px 10px;border:1px solid #c7d2fe;background:#fff;border-radius:6px;cursor:pointer;font-size:13px;color:#4338ca">↪ 重做</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resWrapBracket(\'resLeft\')" title="先选中文字，再点此按钮给它加上 [ ]（打开资料板后自动变成可点击的遮盖答案）" style="padding:4px 10px;border:1px solid #fcd34d;background:#fef3c7;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#92400e">[ ] 加括号</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resPickImage(\'resLeft\')" title="插入图片（自动压缩后保存，打开资料板可见）" style="padding:4px 10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#1d4ed8">🖼 插图</button>' +
     '<button type="button" onmousedown="event.preventDefault()" onclick="resCoverNumberedLines(\'resLeft\')" title="把每一行题号后面的答案自动加上 [ ]（题号保留可见，打开资料板就是遮盖状态）" style="padding:4px 10px;border:1px solid #fcd34d;background:#fffbeb;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;color:#b45309">[ ] 遮答案</button>' +
@@ -2812,6 +2814,9 @@ function openResourceModal(id) {
   // 字号按钮：记住最后一次选区，点下拉框不会丢选区
   resFontTrack(document.getElementById('resLeft'));
   resFontTrack(document.getElementById('resRight'));
+  // 撤销/重做：接管两栏的编辑历史
+  resUndoInit(document.getElementById('resLeft'));
+  resUndoInit(document.getElementById('resRight'));
   // 打开即默认「只看右栏 + 全屏编辑」，方便直接看正文/编辑
   setTimeout(function(){
     try {
@@ -2829,6 +2834,7 @@ function openResourceModal(id) {
 function resSplitItems(edId) {
   var ed = document.getElementById(edId || 'resLeft');
   if (!ed) return;
+  resSnapshot(edId || 'resLeft');
   var sel = window.getSelection();
   var range = null;
   if (sel && sel.rangeCount) {
@@ -2876,6 +2882,7 @@ function resSplitItems(edId) {
 function resCoverNumberedLines(edId) {
   var ed = document.getElementById(edId || 'resLeft');
   if (!ed) return;
+  resSnapshot(edId || 'resLeft');
   var walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, null);
   var nodes = [], n;
   while ((n = walker.nextNode())) if (n.nodeValue && n.nodeValue.trim()) nodes.push(n);
@@ -2895,6 +2902,67 @@ function resCoverNumberedLines(edId) {
   if (done) toast('已给 ' + done + ' 行答案加上遮盖（打开资料板即自动遮住）' + (skip ? '，' + skip + ' 行本来就有' : ''));
   else if (skip) toast('这些行已经有 [ ] 了');
   else toast('没找到「56. 答案」这种行。请先点「↵ 一键分行」，或手动选中文字点「[ ] 加括号」');
+}
+
+// ===== 编辑区撤销/重做（自带历史栈：文字输入、粘贴、拆行、遮答案、字号、插表格都能撤回）=====
+function resUndoStore(id) {
+  if (!window._resUndo) window._resUndo = {};
+  if (!window._resUndo[id]) window._resUndo[id] = { stack: [], redo: [], last: 0 };
+  return window._resUndo[id];
+}
+function resUndoPush(ed, force) {
+  if (!ed || !ed.id) return;
+  var st = resUndoStore(ed.id);
+  var now = Date.now();
+  var html = ed.innerHTML;
+  var top = st.stack.length ? st.stack[st.stack.length - 1] : null;
+  if (top && top.html === html) return;         // 没变化
+  if (!force && now - st.last < 700) { st.last = now; return; } // 连续打字合并成一步
+  st.stack.push({ html: html, t: now });
+  if (st.stack.length > 60) st.stack.shift();
+  st.redo.length = 0;
+  st.last = now;
+}
+function resUndoInit(ed) {
+  if (!ed || ed.dataset.undoInit === '1') return;
+  ed.dataset.undoInit = '1';
+  ed.addEventListener('beforeinput', function(){ resUndoPush(ed, false); });
+  ed.addEventListener('paste', function(){ setTimeout(function(){ resUndoPush(ed, true); }, 0); });
+  ed.addEventListener('drop', function(){ setTimeout(function(){ resUndoPush(ed, true); }, 0); });
+}
+// 自定义按钮改 DOM 前，先手动压一份快照
+function resSnapshot(edId) {
+  var ed = document.getElementById(edId);
+  if (ed) resUndoPush(ed, true);
+}
+function resUndo(edId) {
+  var ed = document.getElementById(edId || 'resLeft');
+  if (!ed) { toast('请先点一下要撤销的编辑框'); return; }
+  var st = resUndoStore(ed.id);
+  if (!st.stack.length) {
+    try { ed.focus(); document.execCommand('undo'); } catch (e) {}
+    toast('没有可撤销的操作');
+    return;
+  }
+  var cur = { html: ed.innerHTML, t: Date.now() };
+  var prev = st.stack.pop();
+  st.redo.push(cur);
+  if (st.redo.length > 60) st.redo.shift();
+  ed.innerHTML = prev.html;
+  st.last = 0;
+  try { ed.focus(); } catch (e) {}
+  toast('已撤销');
+}
+function resRedo(edId) {
+  var ed = document.getElementById(edId || 'resLeft');
+  if (!ed) return;
+  var st = resUndoStore(ed.id);
+  if (!st.redo.length) { toast('没有可重做的操作'); return; }
+  st.stack.push({ html: ed.innerHTML, t: Date.now() });
+  ed.innerHTML = st.redo.pop().html;
+  st.last = 0;
+  try { ed.focus(); } catch (e) {}
+  toast('已重做');
 }
 
 function resEnableTabIndent(ed) {
